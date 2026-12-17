@@ -120,7 +120,8 @@ textarea{min-height:76px;resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .colorpick{display:flex;align-items:center;gap:10px}.colorpick input{width:50px;height:40px;padding:0;border:0;background:transparent}
 .theme-swatches{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.swatch{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;min-height:36px;border-radius:99px;background:var(--soft);color:var(--ink);font-size:13px}
+.swatch{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;min-height:36px;border-radius:99px;background:var(--soft);color:var(--ink);font-size:13px;border:2px solid transparent}
+.swatch.on{border-color:var(--primary);background:var(--soft-btn);color:var(--soft-btn-ink)}
 .swatch i{width:14px;height:14px;border-radius:50%;display:inline-block}
 .step-edit-row{display:flex;gap:6px;align-items:center}
 .step-edit-row input{flex:1;padding:8px 10px}
@@ -550,6 +551,7 @@ function persist(){
 }
 
 function persistSettings(){
+ settings.updatedAt=Date.now();
  localStorage.setItem(SETTINGS,JSON.stringify(settings));
  applySettings();
  window.dispatchEvent(new CustomEvent('scuola-facile-data-changed'));
@@ -612,8 +614,10 @@ function applySettings(){
 
 function renderSettingsPickers(){
  const av=settings.avatar||'🦋';
+ const curP=(settings.primary||'#2563eb').toLowerCase();
+ const curS=(settings.secondary||'#172554').toLowerCase();
  $('avatarPicker').innerHTML=AVATARS.map(a=>`<button type="button" class="opt ${a===av?'on':''}" data-av="${a}">${a}</button>`).join('');
- $('themeSwatches').innerHTML=THEMES.map((th,idx)=>`<button type="button" class="swatch" data-th="${idx}"><i style="background:${th.primary}"></i>${th.name}</button>`).join('');
+ $('themeSwatches').innerHTML=THEMES.map((th,idx)=>`<button type="button" class="swatch ${th.primary===curP&&th.secondary===curS?'on':''}" data-th="${idx}"><i style="background:${th.primary}"></i>${th.name}</button>`).join('');
  const dm=settings.darkMode||'auto';
  for(const b of $('darkModeOpts').querySelectorAll('button'))b.classList.toggle('on',b.dataset.dark===dm);
 }
@@ -861,7 +865,8 @@ window.toggleTask=id=>{
   const nextD=nextRecurrenceDate(t);
   if(nextD&&!t.spawnedNext){
    t.spawnedNext=true;
-   const copy={...t,id:uid(),date:nextD,done:false,completedDate:undefined,spawnedNext:false,updatedAt:Date.now(),steps:Array.isArray(t.steps)?t.steps.map(s=>({text:s.text,done:false})):[]};
+   const copy={...t,id:uid(),date:nextD,done:false,spawnedNext:false,updatedAt:Date.now(),steps:Array.isArray(t.steps)?t.steps.map(s=>({text:s.text,done:false})):[]};
+   delete copy.completedDate;
    tasks.push(copy);
    persist();
    toast(`Fatto! Prossima volta: ${rel(nextD).toLowerCase()} 🔁`);
@@ -871,7 +876,7 @@ window.toggleTask=id=>{
   const left=tasks.some(x=>!x.done&&dd(x.date)<=0);
   toast(left?['Ottimo lavoro! ✅','Fatto! 💪','Un impegno in meno! 🎉'][Math.floor(Math.random()*3)]:'Per oggi hai finito! 🎉');
  }else{
-  t.completedDate=undefined;
+  delete t.completedDate;
   persist();
  }
 };
@@ -1050,8 +1055,8 @@ $('taskForm').addEventListener('submit',e=>{
  if(id){
   const old=tasks.find(t=>t.id===id);
   obj.done=old?.done||false;
-  obj.completedDate=old?.completedDate;
-  obj.spawnedNext=old?.spawnedNext;
+  if(old?.completedDate)obj.completedDate=old.completedDate;
+  if(old?.spawnedNext!==undefined)obj.spawnedNext=old.spawnedNext;
   tasks=tasks.map(t=>t.id===id?obj:t);
  }else{
   tasks.push(obj);
@@ -1365,8 +1370,23 @@ applySettings();
 render();
 
 // --- Firebase Auth + Cloud Firestore (con merge basato su updatedAt + deletedMap) ---
-let cloudUser=null,cloudUnsubscribe=null,cloudWriteTimer=null,applyingCloud=false,lastCloudPayload='';
+let cloudUser=null,cloudUnsubscribe=null,cloudWriteTimer=null,applyingCloud=false,savingCloud=false,lastCloudPayload='';
 const cloudDoc=()=>doc(db,'scuola_facile_users',cloudUser.uid);
+
+function canonicalStringify(val){
+ if(val===null||typeof val!=='object')return JSON.stringify(val);
+ if(Array.isArray(val))return '['+val.map(canonicalStringify).join(',')+']';
+ return '{'+Object.keys(val).sort().filter(k=>val[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonicalStringify(val[k])).join(',')+'}';
+}
+
+function cleanForFirestore(val){return JSON.parse(JSON.stringify(val))}
+
+function mergeSettings(localSet,remoteSet){
+ const l=localSet&&typeof localSet==='object'?localSet:{};
+ const r=remoteSet&&typeof remoteSet==='object'?remoteSet:{};
+ const lt=l.updatedAt||0,rt=r.updatedAt||0;
+ return lt>=rt?{...r,...l}:{...l,...r};
+}
 
 function cloudMessage(message,state='info'){
  $('cloudStatus').textContent=message;
@@ -1394,7 +1414,7 @@ function mergeState(localTasks,localDel,remoteTasks,remoteDel){
  return {tasks:[...byId.values()],deleted:mergedDel};
 }
 
-function snapshotPayload(){return {tasks,deleted:deletedMap,settings}}
+function snapshotPayload(){return cleanForFirestore({tasks,deleted:deletedMap,settings})}
 
 function applyCloudData(data){
  applyingCloud=true;
@@ -1406,33 +1426,36 @@ function applyCloudData(data){
  localStorage.setItem(DELETED_STORE,JSON.stringify(deletedMap));
  localStorage.setItem(SETTINGS,JSON.stringify(settings));
  applySettings();render();
- lastCloudPayload=JSON.stringify(snapshotPayload());
+ lastCloudPayload=canonicalStringify(snapshotPayload());
  applyingCloud=false;
 }
 
 async function saveCloudNow(){
  if(!cloudUser||applyingCloud)return;
- const payload=snapshotPayload(),serialized=JSON.stringify(payload);
+ const payload=snapshotPayload(),serialized=canonicalStringify(payload);
  if(serialized===lastCloudPayload)return;
+ savingCloud=true;
  cloudMessage('Salvataggio online in corso…','busy');
  try{
-  await setDoc(cloudDoc(),{...payload,updatedAt:serverTimestamp()},{merge:true});
+  await setDoc(cloudDoc(),{...payload,updatedAt:serverTimestamp()});
   lastCloudPayload=serialized;
   cloudMessage('Tutti i dati sono sincronizzati.','ok');
  }catch(err){
   console.error('Firestore save error',err);
   cloudMessage('Salvataggio online non riuscito: '+(err.message||'controlla connessione e regole Firestore.'),'error');
+ }finally{
+  savingCloud=false;
  }
 }
 
 function queueCloudSave(){
  if(!cloudUser||applyingCloud)return;
  clearTimeout(cloudWriteTimer);
- cloudWriteTimer=setTimeout(saveCloudNow,400);
+ cloudWriteTimer=setTimeout(()=>{cloudWriteTimer=null;saveCloudNow()},400);
 }
 window.addEventListener('scuola-facile-data-changed',queueCloudSave);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&cloudUser){clearTimeout(cloudWriteTimer);saveCloudNow()}});
-window.addEventListener('pagehide',()=>{if(cloudUser){clearTimeout(cloudWriteTimer);saveCloudNow()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&cloudUser){clearTimeout(cloudWriteTimer);cloudWriteTimer=null;saveCloudNow()}});
+window.addEventListener('pagehide',()=>{if(cloudUser){clearTimeout(cloudWriteTimer);cloudWriteTimer=null;saveCloudNow()}});
 
 async function startCloudSession(user){
  cloudUser=user;
@@ -1444,23 +1467,25 @@ async function startCloudSession(user){
   if(!snap.exists()){
    const local=snapshotPayload();
    await setDoc(ref,{...local,updatedAt:serverTimestamp()});
-   lastCloudPayload=JSON.stringify(local);
+   lastCloudPayload=canonicalStringify(local);
    cloudMessage('Primo salvataggio completato: i dati di questo dispositivo sono online.','ok');
   }else{
    const remote=snap.data();
    const merged=mergeState(load(),loadDeleted(),remote.tasks,remote.deleted);
-   const remoteSettings=remote.settings&&typeof remote.settings==='object'?remote.settings:loadSettings();
-   applyCloudData({...merged,settings:remoteSettings});
+   const mergedSettings=mergeSettings(loadSettings(),remote.settings);
+   applyCloudData({...merged,settings:mergedSettings});
    lastCloudPayload='';
    await saveCloudNow();
   }
   if(cloudUnsubscribe)cloudUnsubscribe();
   cloudUnsubscribe=onSnapshot(ref,s=>{
-   if(!s.exists()||!cloudUser)return;
+   if(!s.exists()||!cloudUser||s.metadata.hasPendingWrites||cloudWriteTimer||savingCloud)return;
    const d=s.data();
-   const incomingObj={tasks:Array.isArray(d.tasks)?d.tasks:[],deleted:d.deleted||{},settings:d.settings||{}};
-   if(JSON.stringify(incomingObj)!==lastCloudPayload){
-    applyCloudData(incomingObj);
+   const incomingObj=cleanForFirestore({tasks:Array.isArray(d.tasks)?d.tasks:[],deleted:d.deleted||{},settings:d.settings||{}});
+   if(canonicalStringify(incomingObj)!==lastCloudPayload){
+    const merged=mergeState(load(),loadDeleted(),incomingObj.tasks,incomingObj.deleted);
+    const mergedSettings=mergeSettings(loadSettings(),incomingObj.settings);
+    applyCloudData({...merged,settings:mergedSettings});
     cloudMessage('Dati aggiornati da un altro dispositivo.','ok');
    }
   },err=>{console.error(err);cloudMessage('Sincronizzazione interrotta: '+err.message,'error')});
