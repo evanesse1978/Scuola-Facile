@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172554">
+<title>Scuola Facile 1.5</title>
+<style>
+:root{--primary:#2563eb;--secondary:#172554;--navy:var(--secondary);--blue:var(--primary);--sky:#eff6ff;--ink:#172033;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7fb;--green:#15803d;--amber:#b45309;--red:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(120deg,var(--secondary),var(--primary));color:white;padding:25px max(20px,calc((100% - 1120px)/2)) 28px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-weight:850;font-size:22px;letter-spacing:.3px}.tag{font-size:12px;opacity:.8}.today{margin-top:22px;color:#dbeafe;font-size:13px}.headline{font-size:30px;font-weight:800;margin:3px 0}
+main{max-width:1120px;margin:22px auto;padding:0 18px 50px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:-3px}
+.stat,.panel,.task{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 16px #0f172a08}
+.stat{padding:16px}.stat b{font-size:27px;display:block}.stat span{color:var(--muted);font-size:13px}
+.ops{margin-top:16px;padding:18px}.ops h2{font-size:18px;margin:0 0 12px}.op-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.op-tab{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:13px;text-align:left;box-shadow:0 3px 12px #0f172a08;transition:.15s}.op-tab b{display:block;font-size:27px;line-height:1.15;color:var(--primary)}.op-tab span{font-size:12px;color:var(--muted);font-weight:650}.op-tab.active{border:2px solid var(--primary);background:color-mix(in srgb,var(--primary) 8%,white);padding:12px}.op-tab.active span{color:var(--ink)}.ops-hint{font-size:11px;color:var(--muted);margin-top:9px}
+.layout{display:grid;grid-template-columns:1.55fr .85fr;gap:16px;margin-top:18px}.panel{padding:18px}.panel h2{font-size:18px;margin:0 0 14px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.toolbar input,.toolbar select,.field input,.field select,.field textarea{border:1px solid #cbd5e1;border-radius:10px;padding:10px 11px;background:white;color:var(--ink);font:inherit;min-width:0}
+.toolbar input{flex:1;min-width:160px}.toolbar select{max-width:180px}
+button,.filebtn{border:0;border-radius:10px;padding:10px 14px;font:700 14px system-ui;cursor:pointer;background:var(--primary);color:white}
+button.secondary,.filebtn.secondary{background:#eaf0fb;color:#1e3a8a}button.ghost{background:transparent;color:var(--muted);padding:7px}
+button.danger{background:#fee2e2;color:#991b1b}.filebtn input{display:none}
+.tasklist{display:grid;gap:9px}.subjecticon{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--primary) 12%,white);font-size:17px;margin-right:7px;vertical-align:middle}.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.colorpick{display:flex;align-items:center;gap:9px}.colorpick input{width:46px;height:38px;border:0;background:transparent;padding:0;cursor:pointer}.studentline{font-size:14px;color:#dbeafe;margin-top:5px}.hero-actions{display:flex;gap:8px;align-items:center}.mini-label{font-size:11px;color:var(--muted)}.task{padding:13px 14px;display:grid;grid-template-columns:25px 1fr auto;gap:10px;align-items:start;box-shadow:none}
+.task.done{opacity:.62}.task.done .tasktitle{text-decoration:line-through}
+.check{width:20px;height:20px;accent-color:var(--green);margin-top:2px}.tasktitle{font-weight:750}.meta{font-size:12px;color:var(--muted);margin-top:3px}.desc{font-size:14px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pill{display:inline-block;font-size:11px;font-weight:750;border-radius:20px;padding:4px 8px;background:#eff6ff;color:#1d4ed8;white-space:nowrap}.pill.test{background:#fff7ed;color:#c2410c}.pill.overdue{background:#fee2e2;color:#b91c1c}
+.taskactions{display:flex;gap:3px}.taskactions button{padding:5px 7px;font-size:12px}
+.empty{padding:28px 12px;text-align:center;color:var(--muted);border:1px dashed #cbd5e1;border-radius:12px}
+.field{display:grid;gap:5px;margin-bottom:11px}.field label{font-size:12px;font-weight:750;color:#475569}.field input,.field select,.field textarea{width:100%}.field textarea{min-height:75px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:9px}.actions{display:flex;gap:8px;flex-wrap:wrap}
+.note{font-size:12px;color:var(--muted);line-height:1.5}.importbox{border:1px dashed #93a9cb;background:#f8fbff;padding:13px;border-radius:12px;margin-top:12px}
+.week{display:grid;gap:8px}.dayrow{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.dayrow:last-child{border:0}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:0 15px 25px}
+@media(max-width:760px){.op-tabs{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:12px}.stat b{font-size:23px}.headline{font-size:26px}header{padding-top:20px}.task{grid-template-columns:24px 1fr}.taskactions{grid-column:2}.toolbar select{flex:1;max-width:none}}
+</style>
+</head>
+<body>
+<header>
+ <div class="top"><div><div class="brand">✦ SCUOLA FACILE</div><div class="tag">L'agenda scolastica, finalmente chiara</div></div><div class="hero-actions"><button class="secondary" type="button" onclick="document.getElementById('settingsPanel').scrollIntoView({behavior:'smooth'})">⚙ Personalizza</button><div class="tag">Versione 1.5</div></div></div>
+ <div class="today" id="todayLabel"></div><div class="headline" id="welcomeTitle">Cosa c'è da fare?</div><div class="studentline" id="studentLine"></div>
+ <div class="tag">Compiti, verifiche e studio organizzati in un unico posto.</div>
+</header>
+<main>
+ <section class="panel" id="cloudPanel" style="margin-bottom:16px;border:1px solid #bfdbfe;background:#f8fbff">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+   <div><h2 style="margin-bottom:4px">☁️ Salvataggio online e sincronizzazione</h2><div class="note" id="cloudStatus">Accedi o crea un account per sincronizzare i compiti tra i tuoi dispositivi.</div></div>
+   <span class="pill" id="cloudBadge">Non connesso</span>
+  </div>
+  <div id="authControls" style="margin-top:13px">
+   <div class="two">
+    <div class="field"><label for="authEmail">EMAIL</label><input id="authEmail" type="email" autocomplete="username" placeholder="nome@email.it"></div>
+    <div class="field"><label for="authPassword">PASSWORD</label><input id="authPassword" type="password" autocomplete="current-password" placeholder="Almeno 6 caratteri"></div>
+   </div>
+   <div class="actions"><button type="button" id="loginBtn">Accedi</button><button type="button" class="secondary" id="registerBtn">Crea account</button></div>
+   <div class="note" style="margin-top:8px">Il tuo account è personale: i compiti vengono salvati in un'area Firestore separata e accessibile solo dopo l'accesso.</div>
+  </div>
+  <div id="signedControls" hidden style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note" id="signedEmail"></span><button type="button" class="secondary" id="logoutBtn">Esci dall'account</button></div>
+ </section>
+ <section class="stats">
+  <div class="stat"><b id="pendingCount">0</b><span>Da completare</span></div>
+  <div class="stat"><b id="testsCount">0</b><span>Verifiche in programma</span></div>
+  <div class="stat"><b id="doneCount">0</b><span>Completati</span></div>
+ </section>
+ <section class="panel ops" aria-label="Centro operativo">
+  <h2>🎯 Centro operativo</h2>
+  <div class="op-tabs">
+   <button type="button" class="op-tab" data-op="overdue"><b id="opOverdue">0</b><span>In arretrato</span></button>
+   <button type="button" class="op-tab" data-op="today"><b id="opToday">0</b><span>Compiti di oggi</span></button>
+   <button type="button" class="op-tab" data-op="next3"><b id="opNext3">0</b><span>Prossimi 3 giorni</span></button>
+   <button type="button" class="op-tab" data-op="next7"><b id="opNext7">0</b><span>Prossimi 7 giorni</span></button>
+  </div>
+  <div class="ops-hint">I conteggi considerano solo gli elementi ancora da svolgere. Seleziona una scheda per visualizzare i relativi compiti.</div>
+ </section>
+ <div class="layout">
+  <section class="panel">
+   <h2>Agenda dei compiti</h2>
+   <div class="toolbar">
+    <input id="search" placeholder="Cerca materia o compito…">
+    <select id="filter"><option value="all">Tutti</option><option value="pending">Da fare</option><option value="done">Completati</option><option value="test">Verifiche</option><option value="overdue">Scaduti</option></select>
+    <select id="period"><option value="all">Tutte le date</option><option value="today">Oggi</option><option value="tomorrow">Domani</option><option value="week">Prossimi 7 giorni</option></select>
+   </div>
+   <div class="tasklist" id="taskList"></div>
+  </section>
+  <aside style="display:grid;gap:16px;align-content:start">
+   <section class="panel">
+    <h2 id="formTitle">＋ Aggiungi un compito</h2>
+    <form id="taskForm">
+     <input type="hidden" id="editId">
+     <div class="field"><label for="subject">MATERIA</label><input id="subject" required placeholder="Es. Matematica"></div>
+     <div class="field"><label for="description">COSA DEVE FARE</label><textarea id="description" required placeholder="Pagine, esercizi, argomenti da studiare…"></textarea></div>
+     <div class="two">
+      <div class="field"><label for="date">PER QUANDO</label><input type="date" id="date" required></div>
+      <div class="field"><label for="kind">TIPO</label><select id="kind"><option value="compito">Compito</option><option value="verifica">Verifica</option><option value="interrogazione">Interrogazione</option><option value="altro">Altro</option></select></div>
+     </div>
+     <div class="field"><label for="notes">NOTE (FACOLTATIVE)</label><input id="notes" placeholder="Libro, pagine, materiale da portare…"></div>
+     <div class="actions"><button type="submit" id="saveBtn">Salva compito</button><button type="button" class="secondary" id="cancelEdit" hidden>Annulla</button></div>
+    </form>
+   </section>
+   <section class="panel">
+    <h2>Importa da ClasseViva</h2>
+    <div class="note">Se ClasseViva permette di esportare l'Agenda in CSV, carica qui il file. Puoi anche esportare un foglio Excel in formato CSV. L'importazione prova a riconoscere automaticamente data, materia e descrizione; controlla sempre i risultati.</div>
+    <div class="importbox">
+     <label class="filebtn secondary" style="display:inline-block">Scegli file CSV<input type="file" id="csvFile" accept=".csv,.txt"></label>
+     <div class="note" style="margin-top:9px">Importa direttamente il CSV Agenda di ClasseViva. Non richiede password di ClasseViva.</div>
+    </div>
+    <div class="actions" style="margin-top:12px"><button class="secondary" id="exportCsv">Esporta CSV</button><button class="secondary" id="backup">Backup dati</button></div>
+    <div style="margin-top:10px"><label class="filebtn secondary">Ripristina backup<input type="file" id="restore" accept=".json,application/json"></label></div>
+   </section>
+   <section class="panel" id="settingsPanel">
+    <h2>⚙ Personalizza la tua app</h2>
+    <div class="field"><label for="studentName">NOME DELLO STUDENTE</label><input id="studentName" placeholder="Es. Giulia" maxlength="40"></div>
+    <div class="settings-grid">
+     <div class="field"><label>COLORE PRIMARIO</label><div class="colorpick"><input type="color" id="primaryColor" value="#2563eb"><span class="mini-label">Pulsanti e dettagli</span></div></div>
+     <div class="field"><label>COLORE SECONDARIO</label><div class="colorpick"><input type="color" id="secondaryColor" value="#172554"><span class="mini-label">Intestazione</span></div></div>
+    </div>
+    <div class="actions"><button type="button" id="saveSettings">Salva personalizzazione</button><button type="button" class="secondary" id="resetSettings">Ripristina colori</button></div>
+   </section>
+   <section class="panel">
+    <h2>Nei prossimi giorni</h2><div class="week" id="upcoming"></div>
+   </section>
+  </aside>
+ </div>
+</main>
+<footer>I compiti sono conservati nel browser e, quando accedi, sincronizzati con il tuo account Firebase. È comunque disponibile il backup locale.</footer>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+ apiKey: "AIzaSyDhhNoGXZdAMHdGgqUNGrVl1JtuErcOhe4",
+ authDomain: "gestionaleclienti-696e8.firebaseapp.com",
+ projectId: "gestionaleclienti-696e8",
+ storageBucket: "gestionaleclienti-696e8.firebasestorage.app",
+ messagingSenderId: "301458283825",
+ appId: "1:301458283825:web:8d6ed6a8d5ca9fae842410"
+};
+const firebaseApp=initializeApp(firebaseConfig);
+const auth=getAuth(firebaseApp);
+const db=getFirestore(firebaseApp);
+const $=id=>document.getElementById(id);
+const STORE='scuola_facile_v1';
+const SETTINGS='scuola_facile_settings_v1';
+let tasks=load();
+let settings=loadSettings();
+let operationalTab='all';
+function loadSettings(){try{return JSON.parse(localStorage.getItem(SETTINGS)||'{}')}catch(e){return {}}}
+function applySettings(){document.documentElement.style.setProperty('--primary',settings.primary||'#2563eb');document.documentElement.style.setProperty('--secondary',settings.secondary||'#172554');$('studentName').value=settings.name||'';$('primaryColor').value=settings.primary||'#2563eb';$('secondaryColor').value=settings.secondary||'#172554';$('studentLine').textContent=settings.name?`Agenda personale di ${settings.name}`:'La tua agenda scolastica personale';$('welcomeTitle').textContent=settings.name?`Ciao ${settings.name}!`:'Cosa c’è da fare?'}
+function load(){try{return JSON.parse(localStorage.getItem(STORE)||'[]')}catch(e){return []}}
+function persist(){localStorage.setItem(STORE,JSON.stringify(tasks));render();window.dispatchEvent(new CustomEvent('scuola-facile-data-changed'))}
+function uid(){return 't'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function dateOnly(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+function parseDate(s){if(!s)return null;let v=String(s).trim();let m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?:,?\s+\d{1,2}:\d{2})?$/);if(m){let y=+m[3];if(y<100)y+=2000;return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`}let d=new Date(v);return isNaN(d)?null:d.toISOString().slice(0,10)}
+function fmt(s){if(!s)return 'Data da definire';let [y,m,d]=s.split('-');return `${d}/${m}/${y}`}
+function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ const now=dateOnly(new Date()),today=now.toISOString().slice(0,10),tom=new Date(now);tom.setDate(tom.getDate()+1);const tomorrow=tom.toISOString().slice(0,10);
+ $('todayLabel').textContent=new Intl.DateTimeFormat('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
+ const pending=tasks.filter(t=>!t.done);
+ const plusDays=n=>{let d=new Date(now);d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+ const d3=plusDays(3),d7=plusDays(7);
+ const counts={overdue:pending.filter(t=>t.date<today).length,today:pending.filter(t=>t.date===today).length,next3:pending.filter(t=>t.date>today&&t.date<=d3).length,next7:pending.filter(t=>t.date>today&&t.date<=d7).length};
+ $('opOverdue').textContent=counts.overdue;$('opToday').textContent=counts.today;$('opNext3').textContent=counts.next3;$('opNext7').textContent=counts.next7;
+ document.querySelectorAll('.op-tab').forEach(b=>b.classList.toggle('active',b.dataset.op===operationalTab));
+ $('pendingCount').textContent=pending.length;$('testsCount').textContent=pending.filter(t=>t.kind==='verifica'||t.kind==='interrogazione').length;$('doneCount').textContent=tasks.filter(t=>t.done).length;
+ let q=$('search').value.toLowerCase(),f=$('filter').value,p=$('period').value;
+ let list=[...tasks].filter(t=>(!q||(t.subject+' '+t.description+' '+(t.notes||'')).toLowerCase().includes(q)))
+ .filter(t=>f==='all'||(f==='pending'&&!t.done)||(f==='done'&&t.done)||(f==='test'&&(t.kind==='verifica'||t.kind==='interrogazione'))||(f==='overdue'&&!t.done&&t.date<today))
+ .filter(t=>p==='all'||(p==='today'&&t.date===today)||(p==='tomorrow'&&t.date===tomorrow)||(p==='week'&&t.date>=today&&t.date<=new Date(now.getTime()+7*86400000).toISOString().slice(0,10)))
+ .filter(t=>operationalTab==='all'||(operationalTab==='overdue'&&!t.done&&t.date<today)||(operationalTab==='today'&&!t.done&&t.date===today)||(operationalTab==='next3'&&!t.done&&t.date>today&&t.date<=d3)||(operationalTab==='next7'&&!t.done&&t.date>today&&t.date<=d7))
+ .sort((a,b)=>a.date.localeCompare(b.date)||a.subject.localeCompare(b.subject));
+ $('taskList').innerHTML=list.length?list.map(t=>`<article class="task ${t.done?'done':''}">
+ <input class="check" type="checkbox" ${t.done?'checked':''} aria-label="Completato" onchange="toggleTask('${t.id}')">
+ <div><div class="tasktitle"><span class="subjecticon" title="${safe(t.subject)}">${subjectIcon(t.subject)}</span>${safe(t.subject)} <span class="pill ${t.kind!=='compito'?'test':''}">${safe(labelKind(t.kind))}</span> ${!t.done&&t.date<today?'<span class="pill overdue">Scaduto</span>':''}</div>
+ <div class="meta">Da fare entro ${fmt(t.date)}</div><div class="desc">${safe(t.description)}</div>${t.notes?`<div class="meta">Nota: ${safe(t.notes)}</div>`:''}</div>
+ <div class="taskactions"><button class="secondary" onclick="editTask('${t.id}')">Modifica</button><button class="danger" onclick="deleteTask('${t.id}')">✕</button></div></article>`).join(''):'<div class="empty">Nessun compito trovato.<br>Puoi aggiungerne uno oppure importare il CSV di ClasseViva.</div>';
+ let next=[...pending].filter(t=>t.date>=today).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);
+ $('upcoming').innerHTML=next.length?next.map(t=>`<div class="dayrow"><span><b>${safe(t.subject)}</b><br><span class="note">${safe(labelKind(t.kind))}</span></span><b>${fmt(t.date)}</b></div>`).join(''):'<div class="note">Nessuna scadenza imminente.</div>';
+}
+function subjectIcon(subject){let x=(subject||'').toLowerCase();let map=[[/mat|aritmet|geometr/,'📐'],[/ital|letter|grammat/,'📚'],[/storia/,'🏛️'],[/geograf/,'🌍'],[/ingles|franc|spagn|tedesc|lingu/,'🌐'],[/scienz|biolog|chimic|fisic/,'🔬'],[/arte|disegn/,'🎨'],[/musica/,'🎵'],[/tecnolog|informat/,'💻'],[/motor|scienze\s+motor/,'⚽'],[/relig/,'🕊️'],[/educazione civica|civic/,'⚖️']];for(let [re,icon] of map)if(re.test(x))return icon;return '📘'}
+function labelKind(k){return ({compito:'Compito',verifica:'Verifica',interrogazione:'Interrogazione',altro:'Altro'})[k]||'Compito'}
+$('taskForm').addEventListener('submit',e=>{e.preventDefault();let id=$('editId').value;let obj={id:id||uid(),subject:$('subject').value.trim(),description:$('description').value.trim(),date:$('date').value,kind:$('kind').value,notes:$('notes').value.trim(),done:false};if(id){let old=tasks.find(t=>t.id===id);obj.done=old?.done||false;tasks=tasks.map(t=>t.id===id?obj:t)}else tasks.push(obj);resetForm();persist()});
+function resetForm(){$('taskForm').reset();$('editId').value='';$('formTitle').textContent='＋ Aggiungi un compito';$('saveBtn').textContent='Salva compito';$('cancelEdit').hidden=true}
+$('cancelEdit').onclick=resetForm;
+window.toggleTask=id=>{let t=tasks.find(x=>x.id===id);if(t){t.done=!t.done;persist()}};
+window.editTask=id=>{let t=tasks.find(x=>x.id===id);if(!t)return;$('editId').value=id;$('subject').value=t.subject;$('description').value=t.description;$('date').value=t.date;$('kind').value=t.kind;$('notes').value=t.notes||'';$('formTitle').textContent='Modifica compito';$('saveBtn').textContent='Salva modifiche';$('cancelEdit').hidden=false;window.scrollTo({top:0,behavior:'smooth'})};
+window.deleteTask=id=>{if(confirm('Vuoi eliminare questo compito?')){tasks=tasks.filter(t=>t.id!==id);persist()}};
+['search','filter','period'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',render));
+document.querySelectorAll('.op-tab').forEach(b=>b.addEventListener('click',()=>{operationalTab=operationalTab===b.dataset.op?'all':b.dataset.op;$('search').value='';$('filter').value='all';$('period').value='all';render();$('taskList').scrollIntoView({behavior:'smooth',block:'start'});}));
+function download(name,content,type){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([content],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+$('backup').onclick=()=>download('backup_scuola_facile.json',JSON.stringify(tasks,null,2),'application/json');
+$('restore').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!Array.isArray(data))throw 0;if(confirm('Il ripristino sostituirà i dati presenti. Continuare?')){tasks=data;persist()}}catch(err){alert('File di backup non valido.')}e.target.value=''};
+$('exportCsv').onclick=()=>{let rows=[['data','materia','tipo','descrizione','note','completato'],...tasks.map(t=>[t.date,t.subject,t.kind,t.description,t.notes||'',t.done?'si':'no'])];let csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');download('compiti_scuola_facile.csv','\ufeff'+csv,'text/csv;charset=utf-8')};
+function parseCSV(text){let first=text.split(/\r?\n/)[0]||'';let delim=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';let rows=[],row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){let c=text[i];if(c==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++}else if(c==='"')quoted=!quoted;else if(c===delim&&!quoted){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=c}row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows}
+function inferSubject(note){
+ let n=String(note||'').trim().toLowerCase();
+ const rules=[
+  [/^(storia)\b|^verifica di storia|^ripassare storia/,'Storia'],
+  [/^(geografia)\b|^verifica di geografia|^verifica geografia/,'Geografia'],
+  [/^(grammatica)\b|^analisi logica|^verifica di analisi logica/,'Italiano'],
+  [/^(letteratura)\b|^(antologia)\b|^verifica di italiano|^verifica italiano|^comprensione del testo/,'Italiano'],
+  [/^(matematica|aritmetica|geometria)\b|^verifica (aritmetica|geometria)|^verifica sui numeri/,'Matematica'],
+  [/^(scienze)\b|^verifica scienze|^verifica sistema nervoso/,'Scienze'],
+  [/^(inglese|homework:)\b|^verifica su must|^verifica di inglese/,'Inglese'],
+  [/^(spagnolo)\b|^verifica di spagnolo/,'Spagnolo'],
+  [/^(arte|arte_)\b|^verifica visiva di storia dell’arte/,'Arte e immagine'],
+  [/^(tecnologia|proiezione ortogonale|assonometria|le fonti rinnovabili|progetto centrale|centrale idroelettrica)\b|^verifica scritta tecnologia/,'Tecnologia'],
+  [/^(musica)\b/,'Musica'],
+  [/^(educazione civica|ed civica)\b|^verifica ed civica/,'Educazione civica'],
+  [/^(religione)\b|^verifica di religione/,'Religione'],
+  [/^(tedesco)\b/,'Tedesco']
+ ];
+ for(const [re,sub] of rules) if(re.test(n)) return sub;
+ return 'Da classificare';
+}
+function kindFromText(note){
+ let n=String(note||'').toLowerCase();
+ if(/verifica|test scritto|compito in classe|recupero verifica/.test(n)) return 'verifica';
+ if(/interrogazion|orale/.test(n)) return 'interrogazione';
+ if(/uscita|presentazione istituto|orientamento|lezione demo|progetto .*in aula|incontro con/.test(n)) return 'altro';
+ return 'compito';
+}
+$('csvFile').onchange=async e=>{
+ let file=e.target.files[0];if(!file)return;
+ try{
+  let text=await file.text();let rows=parseCSV(text.replace(/^\ufeff/,''));
+  if(rows.length<2)throw new Error('Il file non contiene righe da importare.');
+  let head=rows[0].map(x=>x.trim().toLowerCase());
+  const idx=name=>head.indexOf(name.toLowerCase());
+  let cv=idx('data common.start')>=0&&idx('note')>=0&&idx('tipo')>=0;
+  let added=0,skipped=0,unclassified=0;
+  if(cv){
+   const di=idx('data common.start'),ni=idx('note'),mi=idx('materia'),ti=idx('tipo'),ai=idx('autore'),ci=idx('classe'),ei=idx('data common.end');
+   for(let r of rows.slice(1)){
+    let date=parseDate(r[di]),description=(r[ni]||'').trim();
+    if(!date||!description){skipped++;continue}
+    let rawSubject=mi>=0?(r[mi]||'').trim():'';
+    let subject=rawSubject&&rawSubject!=='-'?rawSubject:inferSubject(description);
+    if(subject==='Da classificare')unclassified++;
+    let kind=kindFromText(description);
+    let time=(r[di]||'').match(/,\s*(\d{1,2}:\d{2})/);
+    let metadata=[];
+    if(ai>=0&&(r[ai]||'').trim())metadata.push('Docente: '+r[ai].trim());
+    if(ci>=0&&(r[ci]||'').trim())metadata.push('Classe: '+r[ci].trim());
+    if(ti>=0&&(r[ti]||'').trim())metadata.push('Origine: '+r[ti].trim());
+    if(time)metadata.push('Ora: '+time[1]);
+    let notes=metadata.join(' · ');
+    let duplicate=tasks.some(t=>t.date===date&&t.subject.toLowerCase()===subject.toLowerCase()&&t.description.toLowerCase()===description.toLowerCase());
+    if(duplicate){skipped++;continue}
+    tasks.push({id:uid(),date,subject,description,kind,notes,done:false});added++;
+   }
+  }else{
+   let di=head.findIndex(h=>['data','scadenza','giorno'].some(k=>h.includes(k)));
+   let si=head.findIndex(h=>['materia','disciplina','insegnamento'].some(k=>h.includes(k)));
+   let de=head.findIndex(h=>['descrizione','compito','attività','attivita','argomento','evento','note'].some(k=>h.includes(k)));
+   let ki=head.findIndex(h=>['tipo','tipologia'].some(k=>h.includes(k)));
+   let ni=head.findIndex(h=>['nota','annotazione'].some(k=>h.includes(k)));
+   if(di<0||si<0||de<0)throw new Error('Formato CSV non riconosciuto. Servono almeno Data, Materia e Descrizione.');
+   for(let r of rows.slice(1)){
+    let date=parseDate(r[di]),subject=(r[si]||'').trim(),description=(r[de]||'').trim();
+    if(!date||!subject||!description){skipped++;continue}
+    let raw=(ki>=0?r[ki]:'').toLowerCase(),kind=raw.includes('verif')?'verifica':raw.includes('interrog')?'interrogazione':'compito';
+    let duplicate=tasks.some(t=>t.date===date&&t.subject.toLowerCase()===subject.toLowerCase()&&t.description.toLowerCase()===description.toLowerCase());
+    if(duplicate){skipped++;continue}
+    tasks.push({id:uid(),date,subject,description,kind,notes:ni>=0?(r[ni]||''):'',done:false});added++;
+   }
+  }
+  persist();
+  alert(`Importazione completata!\\nNuovi elementi: ${added}\\nDuplicati o righe non valide: ${skipped}${cv?`\\nMaterie da classificare: ${unclassified}`:''}`);
+ }catch(err){alert('Errore durante l’importazione: '+(err.message||'file non leggibile'))}
+ e.target.value='';
+};
+$('saveSettings').onclick=()=>{settings={name:$('studentName').value.trim(),primary:$('primaryColor').value,secondary:$('secondaryColor').value};localStorage.setItem(SETTINGS,JSON.stringify(settings));applySettings();window.dispatchEvent(new CustomEvent('scuola-facile-data-changed'))};
+$('resetSettings').onclick=()=>{settings={name:settings.name||'',primary:'#2563eb',secondary:'#172554'};localStorage.setItem(SETTINGS,JSON.stringify(settings));applySettings();window.dispatchEvent(new CustomEvent('scuola-facile-data-changed'))};
+applySettings();render();
+
+// --- Firebase Auth + Cloud Firestore ---
+let cloudUser=null, cloudUnsubscribe=null, cloudWriteTimer=null, applyingCloud=false, lastCloudPayload='';
+// Collezione dedicata: evita collisioni con eventuali altri dati/app nello stesso progetto Firebase.
+const cloudDoc=()=>doc(db,'scuola_facile_users',cloudUser.uid);
+function cloudMessage(message,state='info'){
+ $('cloudStatus').textContent=message;
+ const badge=$('cloudBadge');badge.textContent=state==='ok'?'Sincronizzato':state==='busy'?'Salvataggio…':state==='error'?'Errore':'Non connesso';
+ badge.style.background=state==='ok'?'#dcfce7':state==='error'?'#fee2e2':state==='busy'?'#fef3c7':'#eff6ff';
+ badge.style.color=state==='ok'?'#166534':state==='error'?'#991b1b':state==='busy'?'#92400e':'#1d4ed8';
+}
+function snapshotPayload(){return {tasks,settings}}
+function applyCloudData(data){
+ applyingCloud=true;
+ tasks=Array.isArray(data.tasks)?data.tasks:[];
+ settings=data.settings&&typeof data.settings==='object'?data.settings:{};
+ localStorage.setItem(STORE,JSON.stringify(tasks));
+ localStorage.setItem(SETTINGS,JSON.stringify(settings));
+ applySettings();render();
+ lastCloudPayload=JSON.stringify(snapshotPayload());
+ applyingCloud=false;
+}
+async function saveCloudNow(){
+ if(!cloudUser||applyingCloud)return;
+ const payload=snapshotPayload(), serialized=JSON.stringify(payload);
+ if(serialized===lastCloudPayload)return;
+ cloudMessage('Salvataggio dei dati online in corso…','busy');
+ try{
+  await setDoc(cloudDoc(),{...payload,updatedAt:serverTimestamp()},{merge:true});
+  lastCloudPayload=serialized;
+  cloudMessage('Tutti i dati sono sincronizzati.','ok');
+ }catch(err){console.error('Firestore save error',err);cloudMessage('Salvataggio online non riuscito: '+(err.message||'controlla la connessione e le regole Firestore.'),'error')}
+}
+function queueCloudSave(){if(!cloudUser||applyingCloud)return;clearTimeout(cloudWriteTimer);cloudWriteTimer=setTimeout(saveCloudNow,500)}
+window.addEventListener('scuola-facile-data-changed',queueCloudSave);
+async function startCloudSession(user){
+ cloudUser=user;
+ $('authControls').hidden=true;$('signedControls').hidden=false;$('signedControls').style.display='flex';$('signedEmail').textContent='Accesso effettuato: '+user.email;
+ cloudMessage('Verifica dei dati online…','busy');
+ try{
+  const ref=cloudDoc(), snap=await getDoc(ref);
+  if(!snap.exists()){
+   // Prima connessione: carica nel cloud i dati già presenti su questo dispositivo.
+   const local=snapshotPayload();
+   await setDoc(ref,{...local,updatedAt:serverTimestamp()});
+   lastCloudPayload=JSON.stringify(local);
+   cloudMessage('Primo salvataggio completato: i dati di questo dispositivo sono ora online.','ok');
+  }else{
+   const remote=snap.data();
+   // Unisce eventuali elementi locali non ancora presenti sul cloud senza perdere quelli remoti.
+   const localTasks=load(), remoteTasks=Array.isArray(remote.tasks)?remote.tasks:[];
+   const byId=new Map(remoteTasks.map(t=>[t.id,t]));
+   for(const t of localTasks)if(t&&t.id&&!byId.has(t.id))byId.set(t.id,t);
+   const merged=[...byId.values()];
+   const remoteSettings=remote.settings&&typeof remote.settings==='object'?remote.settings:loadSettings();
+   applyCloudData({tasks:merged,settings:remoteSettings});
+   lastCloudPayload='';
+   await saveCloudNow();
+  }
+  if(cloudUnsubscribe)cloudUnsubscribe();
+  cloudUnsubscribe=onSnapshot(ref,s=>{
+   if(!s.exists()||!cloudUser)return;
+   const d=s.data(), incoming=JSON.stringify({tasks:Array.isArray(d.tasks)?d.tasks:[],settings:d.settings||{}});
+   if(incoming!==lastCloudPayload){applyCloudData({tasks:Array.isArray(d.tasks)?d.tasks:[],settings:d.settings||{}});cloudMessage('Dati aggiornati da un altro dispositivo.','ok')}
+  },err=>{console.error(err);cloudMessage('Sincronizzazione in tempo reale interrotta: '+err.message,'error')});
+ }catch(err){console.error(err);cloudMessage('Impossibile caricare i dati: '+(err.message||'verifica la configurazione Firebase e le regole Firestore.'),'error')}
+}
+onAuthStateChanged(auth,user=>{
+ if(user){startCloudSession(user)}else{
+  cloudUser=null;if(cloudUnsubscribe){cloudUnsubscribe();cloudUnsubscribe=null}
+  clearTimeout(cloudWriteTimer);$('authControls').hidden=false;$('signedControls').hidden=true;$('signedControls').style.display='none';
+  cloudMessage('Non sei connesso. I dati restano disponibili su questo dispositivo; accedi per sincronizzarli.','info');
+ }
+});
+$('loginBtn').onclick=async()=>{const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password){alert('Inserisci email e password.');return}try{await signInWithEmailAndPassword(auth,email,password)}catch(e){alert('Accesso non riuscito: '+(e.code==='auth/invalid-credential'?'email o password non corrette.':e.message))}};
+$('registerBtn').onclick=async()=>{const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password){alert('Inserisci email e password.');return}if(password.length<6){alert('La password deve contenere almeno 6 caratteri.');return}try{await createUserWithEmailAndPassword(auth,email,password);alert('Account creato! I dati presenti su questo dispositivo verranno salvati nel cloud.')}catch(e){alert('Creazione account non riuscita: '+e.message)}};
+$('logoutBtn').onclick=async()=>{if(confirm('Vuoi uscire dall’account? I dati già sincronizzati resteranno online.')){try{await signOut(auth)}catch(e){alert('Errore durante la disconnessione: '+e.message)}}};
+</script>
+</body></html>
