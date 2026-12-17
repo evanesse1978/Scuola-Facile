@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#172554">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Scuola Facile</title>
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Scuola Facile">
@@ -92,6 +92,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <div class="two"><div class="colorpick"><input type="color" id="primaryColor" value="#2563eb"><span class="note">Colore principale</span></div><div class="colorpick"><input type="color" id="secondaryColor" value="#172554"><span class="note">Colore in alto</span></div></div>
   <div class="actions"><button type="button" id="saveSettings">Salva</button><button type="button" class="sec" id="resetSettings">Colori originali</button></div>
  </div>
+ <div class="box"><h3>📲 Installa l’app</h3><div class="note" id="pwaStatus">Controllo in corso…</div><div class="actions"><button type="button" id="installBtn" hidden>Installa sul telefono</button></div></div>
  <div class="box"><details><summary>🧰 Strumenti (per i genitori)</summary>
   <p><b>Importa da ClasseViva</b></p>
   <ol class="steps"><li>In ClasseViva apri l’Agenda ed esporta il file CSV, se l’opzione è disponibile.</li><li>Premi «Scegli file CSV» e selezionalo.</li><li>Controlla l’elenco: i compiti nuovi compaiono da soli.</li></ol>
@@ -99,7 +100,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <p><b>Copie di sicurezza</b></p>
   <div class="actions"><button type="button" class="sec" id="exportCsv">Esporta CSV</button><button type="button" class="sec" id="backup">Backup dati</button><label class="fb">Ripristina backup<input type="file" id="restore" accept=".json,application/json"></label></div>
  </details></div>
- <div class="actions" style="margin-top:18px"><button type="button" class="sec" onclick="$('setDlg').close()">Chiudi</button></div>
+ <div class="actions" style="margin-top:18px"><button type="button" class="sec" onclick="document.getElementById('setDlg').close()">Chiudi</button></div>
 </div></dialog>
 <footer>Scuola Facile 2.0 · I compiti restano su questo dispositivo e, se accedi, anche online.</footer>
 <script type="module">
@@ -146,7 +147,7 @@ const cap=t=>t[0].toUpperCase()+t.slice(1);
 function rel(s){const n=dd(s);if(n===0)return'Oggi';if(n===1)return'Domani';if(n===2)return'Dopodomani';if(n===-1)return'Ieri';if(n<0)return`${-n} giorni fa`;return cap(new Date(s+'T00:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))}
 const shortD=s=>new Date(s+'T00:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
 const hue=s=>{let h=0;for(const c of String(s||''))h=(h*31+c.charCodeAt(0))%360;return h};
-window.openSettings=()=>$('setDlg').showModal();
+window.openSettings=()=>{$('setDlg').showModal();window.pwaCheck&&window.pwaCheck()};
 let tt;function toast(msg,undo){$('toastMsg').textContent=msg;const u=$('toastUndo');u.hidden=!undo;u.onclick=()=>{undo();$('toast').style.display='none'};$('toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',undo?6000:2500)}
 function card(t){
  const n=dd(t.date),test=t.kind==='verifica'||t.kind==='interrogazione',k=KINDS.find(x=>x[0]===t.kind)||KINDS[0];
@@ -353,7 +354,29 @@ onAuthStateChanged(auth,user=>{
 });
 $('loginBtn').onclick=async()=>{const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password){alert('Inserisci email e password.');return}try{await signInWithEmailAndPassword(auth,email,password)}catch(e){alert('Accesso non riuscito: '+(e.code==='auth/invalid-credential'?'email o password non corrette.':e.message))}};
 $('registerBtn').onclick=async()=>{const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password){alert('Inserisci email e password.');return}if(password.length<6){alert('La password deve contenere almeno 6 caratteri.');return}try{await createUserWithEmailAndPassword(auth,email,password);alert('Account creato! I dati presenti su questo dispositivo verranno salvati nel cloud.')}catch(e){alert('Creazione account non riuscita: '+e.message)}};
-$('logoutBtn').onclick=async()=>{if(confirm('Vuoi uscire dall’account? I dati già sincronizzati resteranno online.')){try{await signOut(auth)}catch(e){alert('Errore durante la disconnessione: '+e.message)}}};
+$('logoutBtn').onclick=async()=>{
+ const b=$('logoutBtn');
+ if(b.dataset.ask!=='1'){b.dataset.ask='1';b.textContent='Sì, esci davvero';b.className='danger';setTimeout(()=>{b.dataset.ask='';b.textContent='Esci';b.className='sec'},5000);return}
+ b.dataset.ask='';b.textContent='Esci';b.className='sec';
+ try{await signOut(auth);$('authControls').hidden=false;$('signedControls').hidden=true;$('signedControls').style.display='none';cloudMessage('Hai effettuato l’uscita. I dati restano su questo dispositivo.','info')}
+ catch(e){cloudMessage('Uscita non riuscita: '+(e.message||e),'error')}
+};
 </script>
-<script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(e=>console.warn('SW',e)))}</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(()=>window.pwaCheck&&window.pwaCheck()).catch(e=>console.warn('SW',e)))}
+let dp=null;const g=id=>document.getElementById(id);
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;g('installBtn').hidden=false;window.pwaCheck()});
+window.addEventListener('appinstalled',()=>{dp=null;g('installBtn').hidden=true;window.pwaCheck()});
+g('installBtn').onclick=async()=>{if(!dp)return;dp.prompt();await dp.userChoice;dp=null;g('installBtn').hidden=true};
+window.pwaCheck=async function(){
+ const el=g('pwaStatus'),p=[];
+ if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){el.textContent='✅ Stai già usando l’app installata.';return}
+ if(!isSecureContext)p.push('la pagina deve essere aperta con https');
+ if(!('serviceWorker' in navigator))p.push('il browser non supporta il service worker');
+ else{try{if(!(await navigator.serviceWorker.getRegistration()))p.push('sw.js non registrato (è nel repository?)')}catch(e){p.push('service worker bloccato')}}
+ try{const m=await fetch('manifest.json',{cache:'no-store'});if(!m.ok)p.push('manifest.json non trovato');else{const j=await m.json();for(const i of j.icons||[]){const r=await fetch(i.src,{cache:'no-store'});if(!r.ok)p.push('icona mancante: '+i.src)}}}catch(e){p.push('manifest non leggibile')}
+ const ios=/iphone|ipad/i.test(navigator.userAgent);
+ el.textContent=p.length?'⚠️ Manca: '+p.join('; ')+'.':ios?'Su iPhone: apri la pagina in Safari, tocca Condividi e poi «Aggiungi alla schermata Home».':dp?'✅ Pronta: premi il pulsante qui sotto.':'✅ File a posto. Se non compare il pulsante, usa il menu ⋮ del browser → «Installa app».';
+};
+</script>
 </body></html>
