@@ -1473,6 +1473,7 @@ async function saveCloudNow(){
  if(cloudSavePromise)return cloudSavePromise;
  const uidAtStart=cloudUser.uid;
  cloudSavePromise=(async()=>{
+  let saveFailed=false;
   try{
    let wrote=false;
    while(cloudUser&&cloudUser.uid===uidAtStart&&!applyingCloud){
@@ -1490,12 +1491,16 @@ async function saveCloudNow(){
     cloudMessage(wrote?'Tutti i dati sono sincronizzati.':'Dati già sincronizzati.','ok');
    }
   }catch(err){
+   saveFailed=true;
    console.error('Firestore save error',err);
    const code=err&&err.code?' ['+err.code+']':'';
    cloudMessage('Errore sincronizzazione'+code+': '+(err&&err.message?err.message:'controlla connessione e regole Firestore.'),'error');
   }finally{
    cloudSavePromise=null;
-   if(cloudUser&&cloudUser.uid===uidAtStart&&canonicalStringify(snapshotPayload())!==lastCloudPayload){
+   // Non ripetere automaticamente un salvataggio che Firebase ha rifiutato:
+   // evita il ciclo continuo SALVATAGGIO/ERRORE. Un nuovo tentativo partirà
+   // alla successiva modifica dell'utente o a una nuova sessione.
+   if(!saveFailed&&cloudUser&&cloudUser.uid===uidAtStart&&canonicalStringify(snapshotPayload())!==lastCloudPayload){
     clearTimeout(cloudWriteTimer);
     cloudWriteTimer=setTimeout(()=>{cloudWriteTimer=null;saveCloudNow()},250);
    }
