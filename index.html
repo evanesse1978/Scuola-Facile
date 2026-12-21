@@ -433,8 +433,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     <div class="actions">
      <button type="button" class="sec" id="exportCsv">Esporta CSV</button>
      <button type="button" class="sec" id="backup">Backup dati</button>
-     <button type="button" class="sec" id="restoreAutoBackup">↩️ Ripristina backup automatico</button>
-     <button type="button" class="sec" id="showImportHistory">📋 Storico importazioni</button>
      <label class="fb">Ripristina backup<input type="file" id="restore" accept=".json,application/json"></label>
     </div>
    </details>
@@ -465,7 +463,6 @@ const $=id=>document.getElementById(id);
 const STORE='scuola_facile_v1';
 const DELETED_STORE='scuola_facile_deleted_v1';
 const SETTINGS='scuola_facile_settings_v1';
-const AUTO_BACKUP='scuola_facile_auto_backup_v1';
 
 const SUBJECTS=['Matematica','Italiano','Inglese','Storia','Geografia','Scienze','Tecnologia','Arte e immagine','Musica','Scienze motorie','Spagnolo','Educazione civica','Religione'];
 const EXTRA_CATS=['Sport / Allenamento','Musica / Corso','Amici / Uscite','Compleanni','Promemoria','Lettura / Hobby'];
@@ -1352,129 +1349,63 @@ function findImportedTask(date,subject,description){
  }
  return best;
 }
-function createImportBackup(){
- const backup={version:1,createdAt:Date.now(),tasks:JSON.parse(JSON.stringify(tasks)),deleted:JSON.parse(JSON.stringify(deletedMap)),settings:JSON.parse(JSON.stringify(settings))};
- localStorage.setItem(AUTO_BACKUP,JSON.stringify(backup));
- return backup;
-}
-$('showImportHistory').onclick=async()=>{
- const history=Array.isArray(settings.importHistory)?settings.importHistory:[];
- if(!history.length){await uiAlert('Storico importazioni','Non è ancora stata effettuata alcuna importazione.');return}
- const lines=history.slice(0,20).map((h,i)=>{
-  const date=new Date(h.date||Date.now()).toLocaleString('it-IT');
-  return `${i+1}. ${date}\nFile: ${h.file||'CSV'} · Righe: ${h.total||0}\nNuovi: ${h.added||0} · Aggiornati: ${h.changed||0} · Già presenti: ${h.matched||0} · Protetti: ${h.protected||0} · Non validi: ${h.skipped||0}`;
- });
- await uiAlert('Storico importazioni',lines.join('\n\n'));
-};
-$('restoreAutoBackup').onclick=async()=>{
- let raw=localStorage.getItem(AUTO_BACKUP);
- if(!raw){await uiAlert('Nessun backup','Non è ancora stato creato un backup automatico.');return}
- try{
-  const b=JSON.parse(raw);
-  if(!Array.isArray(b.tasks))throw new Error('Backup non valido');
-  const when=new Date(b.createdAt||Date.now()).toLocaleString('it-IT');
-  if(!await uiConfirm('Ripristina backup automatico',`Backup del ${when}. Il ripristino sostituirà i dati attuali. Vuoi continuare?`,'Ripristina'))return;
-  tasks=b.tasks;deletedMap=b.deleted||{};if(b.settings)settings=b.settings;
-  localStorage.setItem(DELETED_STORE,JSON.stringify(deletedMap));
-  persistSettings();persist();toast('Backup automatico ripristinato ✅');
- }catch(err){await uiAlert('Errore backup',err.message||'Backup automatico non leggibile.');}
-};
-function buildImportRows(rows,head){
- const idx=name=>head.indexOf(name.toLowerCase());
- const cv=idx('data common.start')>=0&&idx('note')>=0&&idx('tipo')>=0;
- const out=[];let skipped=0,unclassified=0;
- if(cv){
-  const di=idx('data common.start'),ni=idx('note'),mi=idx('materia'),ti=idx('tipo'),ai=idx('autore'),ci=idx('classe');
-  for(const r of rows.slice(1)){
-   const date=parseDate(r[di]),description=(r[ni]||'').trim();if(!date||!description){skipped++;continue}
-   const rawSubject=mi>=0?(r[mi]||'').trim():'';const subject=rawSubject&&rawSubject!=='-'?rawSubject:inferSubject(description);
-   if(subject==='Da classificare')unclassified++;
-   const kind=kindFromText(description),time=(r[di]||'').match(/,\s*(\d{1,2}:\d{2})/),metadata=[];
-   if(ai>=0&&(r[ai]||'').trim())metadata.push('Docente: '+r[ai].trim());
-   if(ci>=0&&(r[ci]||'').trim())metadata.push('Classe: '+r[ci].trim());
-   if(ti>=0&&(r[ti]||'').trim())metadata.push('Origine: '+r[ti].trim());
-   if(time)metadata.push('Ora: '+time[1]);
-   out.push({date,subject,description,kind,notes:metadata.join(' · '),source:'ClasseViva'});
-  }
- }else{
-  const di=head.findIndex(h=>['data','scadenza','giorno'].some(k=>h.includes(k)));
-  const si=head.findIndex(h=>['materia','disciplina','insegnamento'].some(k=>h.includes(k)));
-  const de=head.findIndex(h=>['descrizione','compito','attività','attivita','argomento','evento','note'].some(k=>h.includes(k)));
-  const ki=head.findIndex(h=>['tipo','tipologia'].some(k=>h.includes(k)));
-  const ni=head.findIndex(h=>['nota','annotazione'].some(k=>h.includes(k)));
-  if(di<0||si<0||de<0)throw new Error('Formato CSV non riconosciuto. Servono almeno Data, Materia e Descrizione.');
-  for(const r of rows.slice(1)){
-   const date=parseDate(r[di]),subject=(r[si]||'').trim(),description=(r[de]||'').trim();
-   if(!date||!subject||!description){skipped++;continue}
-   const raw=(ki>=0?r[ki]:'').toLowerCase(),kind=raw.includes('verif')?'verifica':raw.includes('interrog')?'interrogazione':'compito';
-   out.push({date,subject,description,kind,notes:ni>=0?(r[ni]||''):'',source:'CSV'});
-  }
- }
- return {items:out,skipped,unclassified,cv};
-}
-function classifyImport(items){
- const seen=[];let added=0,matched=0,changed=0,protected=0;
- const preview=[];
- for(const item of items){
-  // Deduplica anche le righe ripetute nello stesso CSV.
-  const inFile=seen.find(x=>x.date===item.date&&normalizeImportedText(x.subject)===normalizeImportedText(item.subject)&&importedTextSimilarity(x.description,item.description)>=0.84);
-  if(inFile){matched++;continue}seen.push(item);
-  const existing=findImportedTask(item.date,item.subject,item.description);
-  if(!existing){added++;preview.push({type:'Nuovo',item});continue}
-  const descChanged=normalizeImportedText(existing.description)!==normalizeImportedText(item.description);
-  const subjChanged=normalizeImportedText(existing.subject)!==normalizeImportedText(item.subject)&&item.subject!=='Da classificare';
-  if((descChanged||subjChanged)&&existing.done){protected++;matched++;preview.push({type:'Protetto (svolto)',item,existing});continue}
-  if(descChanged||subjChanged){changed++;preview.push({type:'Aggiornamento',item,existing});}
-  else {matched++;preview.push({type:'Già presente',item,existing});}
- }
- return {added,matched,changed,protected,preview};
-}
 $('csvFile').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
+ let file=e.target.files[0];if(!file)return;
  try{
-  const raw=await file.text(),rows=parseCSV(raw.replace(/^\ufeff/,''));
+  let text=await file.text();let rows=parseCSV(text.replace(/^\ufeff/,''));
   if(rows.length<2)throw new Error('Il file non contiene righe da importare.');
-  const head=rows[0].map(x=>x.trim().toLowerCase());
-  const parsed=buildImportRows(rows,head),plan=classifyImport(parsed.items);
-  const lines=plan.preview.slice(0,14).map(x=>{
-   const label=x.type==='Nuovo'?'🟢 NUOVO':x.type==='Aggiornamento'?'🟡 DA AGGIORNARE':x.type==='Protetto (svolto)'?'🔒 SVOLTO: protetto':'✓ GIÀ PRESENTE';
-   return `${label} · ${x.item.date} · ${x.item.subject}\n${x.item.description}`;
-  });
-  const extra=plan.preview.length>14?`\n…e altri ${plan.preview.length-14} elementi.`:'';
-  const summary=`Anteprima importazione\n\nNuovi compiti: ${plan.added}\nCompiti da aggiornare: ${plan.changed}\nGià presenti: ${plan.matched}\nCompiti svolti protetti: ${plan.protected}\nRighe non valide: ${parsed.skipped}${parsed.cv?`\nMaterie da classificare: ${parsed.unclassified}`:''}\n\n${lines.join('\n\n')}${extra}\n\nPrima di procedere verrà creato un backup automatico. I compiti svolti non verranno modificati.`;
-  if(!await uiConfirm('Controlla importazione',summary,'Conferma importazione'))return;
-  createImportBackup();
-  const now=Date.now();let added=0,changed=0,matched=0,protected=0;
-  // Ricerca nuovamente sullo stato corrente prima di ogni scrittura, per non usare riferimenti obsoleti.
-  for(const item of parsed.items){
-   const existing=findImportedTask(item.date,item.subject,item.description);
-   if(!existing){tasks.push({id:uid(),area:'scuola',date:item.date,subject:item.subject,description:item.description,kind:item.kind,notes:item.notes,done:false,updatedAt:now});added++;continue}
-   const descChanged=normalizeImportedText(existing.description)!==normalizeImportedText(item.description);
-   const subjChanged=normalizeImportedText(existing.subject)!==normalizeImportedText(item.subject)&&item.subject!=='Da classificare';
-   if((descChanged||subjChanged)&&existing.done){protected++;matched++;continue}
-   if(descChanged||subjChanged){
-    existing.description=item.description;
-    if(subjChanged)existing.subject=item.subject;
-    existing.kind=item.kind||existing.kind;
-    // Le note manuali, i passaggi e ogni altro campo restano invariati.
-    existing.updatedAt=now;changed++;
-   }else matched++;
+  let head=rows[0].map(x=>x.trim().toLowerCase());
+  const idx=name=>head.indexOf(name.toLowerCase());
+  let cv=idx('data common.start')>=0&&idx('note')>=0&&idx('tipo')>=0;
+  let added=0,matched=0,skipped=0,unclassified=0;
+  const now=Date.now();
+  if(cv){
+   const di=idx('data common.start'),ni=idx('note'),mi=idx('materia'),ti=idx('tipo'),ai=idx('autore'),ci=idx('classe');
+   for(let r of rows.slice(1)){
+    let date=parseDate(r[di]),description=(r[ni]||'').trim();
+    if(!date||!description){skipped++;continue}
+    let rawSubject=mi>=0?(r[mi]||'').trim():'';
+    let subject=rawSubject&&rawSubject!=='-'?rawSubject:inferSubject(description);
+    if(subject==='Da classificare')unclassified++;
+    let kind=kindFromText(description);
+    let time=(r[di]||'').match(/,\s*(\d{1,2}:\d{2})/);
+    let metadata=[];
+    if(ai>=0&&(r[ai]||'').trim())metadata.push('Docente: '+r[ai].trim());
+    if(ci>=0&&(r[ci]||'').trim())metadata.push('Classe: '+r[ci].trim());
+    if(ti>=0&&(r[ti]||'').trim())metadata.push('Origine: '+r[ti].trim());
+    if(time)metadata.push('Ora: '+time[1]);
+    let notes=metadata.join(' · ');
+    const existing=findImportedTask(date,subject,description);
+    if(existing){matched++;continue}
+    tasks.push({id:uid(),area:'scuola',date,subject,description,kind,notes,done:false,updatedAt:now});added++;
+   }
+  }else{
+   let di=head.findIndex(h=>['data','scadenza','giorno'].some(k=>h.includes(k)));
+   let si=head.findIndex(h=>['materia','disciplina','insegnamento'].some(k=>h.includes(k)));
+   let de=head.findIndex(h=>['descrizione','compito','attività','attivita','argomento','evento','note'].some(k=>h.includes(k)));
+   let ki=head.findIndex(h=>['tipo','tipologia'].some(k=>h.includes(k)));
+   let ni=head.findIndex(h=>['nota','annotazione'].some(k=>h.includes(k)));
+   if(di<0||si<0||de<0)throw new Error('Formato CSV non riconosciuto. Servono almeno Data, Materia e Descrizione.');
+   for(let r of rows.slice(1)){
+    let date=parseDate(r[di]),subject=(r[si]||'').trim(),description=(r[de]||'').trim();
+    if(!date||!subject||!description){skipped++;continue}
+    let raw=(ki>=0?r[ki]:'').toLowerCase(),kind=raw.includes('verif')?'verifica':raw.includes('interrog')?'interrogazione':'compito';
+    const existing=findImportedTask(date,subject,description);
+    if(existing){matched++;continue}
+    tasks.push({id:uid(),area:'scuola',date,subject,description,kind,notes:ni>=0?(r[ni]||''):'',done:false,updatedAt:now});added++;
+   }
   }
-  settings.importHistory=Array.isArray(settings.importHistory)?settings.importHistory:[];
-  settings.importHistory.unshift({id:uid(),date:now,file:file.name,total:parsed.items.length,added,changed,matched,protected,skipped:parsed.skipped});
-  settings.importHistory=settings.importHistory.slice(0,30);
-  persistSettings();persist();
-  await uiAlert('Importazione completata!',`Nuovi elementi: ${added}\nCompiti aggiornati: ${changed}\nGià presenti: ${matched}\nCompiti svolti protetti: ${protected}\nRighe non valide: ${parsed.skipped}${parsed.cv?`\nMaterie da classificare: ${parsed.unclassified}`:''}\n\nBackup automatico creato prima dell'importazione.`);
+  persist();
+  await uiAlert('Importazione completata!',`Nuovi elementi: ${added}\nCompiti già presenti riconosciuti (stato conservato): ${matched}\nRighe non valide: ${skipped}${cv?`\nMaterie da classificare: ${unclassified}`:''}`);
  }catch(err){await uiAlert('Errore importazione',err.message||'File non leggibile')}
  e.target.value='';
 };
-
 
 applySettings();
 render();
 
 // --- Firebase Auth + Cloud Firestore (con merge basato su updatedAt + deletedMap) ---
-let cloudUser=null,cloudUnsubscribe=null,cloudWriteTimer=null,applyingCloud=false,savingCloud=false,lastCloudPayload='',cloudSavePromise=null,cloudSaveAgain=false;
+let cloudUser=null,cloudUnsubscribe=null,cloudWriteTimer=null,applyingCloud=false,savingCloud=false,lastCloudPayload='';
 const cloudDoc=()=>doc(db,'scuola_facile_users',cloudUser.uid);
 
 function canonicalStringify(val){
@@ -1502,29 +1433,19 @@ function cloudMessage(message,state='info'){
 
 function mergeState(localTasks,localDel,remoteTasks,remoteDel){
  const mergedDel={...localDel};
- for(const [id,ts] of Object.entries(remoteDel||{}))if(!mergedDel[id]||ts>mergedDel[id])mergedDel[id]=ts;
+ for(const [id,ts] of Object.entries(remoteDel||{})){
+  if(!mergedDel[id]||ts>mergedDel[id])mergedDel[id]=ts;
+ }
  const byId=new Map();
  const accept=t=>{
   if(!t||!t.id)return;
-  const ts=t.updatedAt||0;if(mergedDel[t.id]&&mergedDel[t.id]>=ts)return;
+  const ts=t.updatedAt||0;
+  if(mergedDel[t.id]&&mergedDel[t.id]>=ts)return;
   const cur=byId.get(t.id);
-  if(!cur){byId.set(t.id,{...t});return;}
-  const ct=cur.updatedAt||0;
-  if(ts>ct){byId.set(t.id,{...cur,...t});return;}
-  if(ts<ct){byId.set(t.id,{...t,...cur});return;}
-  // Conflitti simultanei sullo stesso compito: unisce i campi non in conflitto,
-  // mantiene una spunta di completamento già registrata e non perde note/passaggi.
-  const merged={...cur,...t};
-  const preferred=canonicalStringify(t)>=canonicalStringify(cur)?t:cur;
-  Object.assign(merged,preferred);
-  merged.done=!!(cur.done||t.done);
-  if(merged.done)merged.completedDate=cur.completedDate||t.completedDate||cur.date||t.date;
-  if(cur.notes&&t.notes&&cur.notes!==t.notes)merged.notes=[...new Set([cur.notes,t.notes])].join(' · ');
-  else merged.notes=cur.notes||t.notes||'';
-  if(Array.isArray(cur.substeps)||Array.isArray(t.substeps))merged.substeps=(cur.substeps||t.substeps||[]).length>=(t.substeps||cur.substeps||[]).length?(cur.substeps||[]):(t.substeps||[]);
-  byId.set(t.id,merged);
+  if(!cur||(ts>(cur.updatedAt||0)))byId.set(t.id,t);
  };
- for(const t of remoteTasks||[])accept(t);for(const t of localTasks||[])accept(t);
+ for(const t of remoteTasks||[])accept(t);
+ for(const t of localTasks||[])accept(t);
  return {tasks:[...byId.values()],deleted:mergedDel};
 }
 
@@ -1546,25 +1467,20 @@ function applyCloudData(data){
 
 async function saveCloudNow(){
  if(!cloudUser||applyingCloud)return;
- if(cloudSavePromise){cloudSaveAgain=true;return cloudSavePromise;}
- cloudSavePromise=(async()=>{
-  do{
-   cloudSaveAgain=false;
-   const userAtStart=cloudUser;if(!userAtStart)break;
-   const payload=snapshotPayload(),serialized=canonicalStringify(payload);
-   if(serialized===lastCloudPayload)continue;
-   savingCloud=true;let saved=false;cloudMessage('Salvataggio online in corso…','busy');
-   try{
-    await setDoc(doc(db,'scuola_facile_users',userAtStart.uid),{...payload,updatedAt:serverTimestamp()});
-    lastCloudPayload=serialized;saved=true;cloudMessage('Tutti i dati sono sincronizzati.','ok');
-   }catch(err){
-    console.error('Firestore save error',err);
-    cloudMessage('Salvataggio online non riuscito: '+(err.message||'controlla connessione e regole Firestore.'),'error');
-   }finally{savingCloud=false;}
-   if(saved&&canonicalStringify(snapshotPayload())!==lastCloudPayload)cloudSaveAgain=true;
-  }while(cloudSaveAgain&&cloudUser);
- })();
- try{await cloudSavePromise;}finally{cloudSavePromise=null;}
+ const payload=snapshotPayload(),serialized=canonicalStringify(payload);
+ if(serialized===lastCloudPayload)return;
+ savingCloud=true;
+ cloudMessage('Salvataggio online in corso…','busy');
+ try{
+  await setDoc(cloudDoc(),{...payload,updatedAt:serverTimestamp()});
+  lastCloudPayload=serialized;
+  cloudMessage('Tutti i dati sono sincronizzati.','ok');
+ }catch(err){
+  console.error('Firestore save error',err);
+  cloudMessage('Salvataggio online non riuscito: '+(err.message||'controlla connessione e regole Firestore.'),'error');
+ }finally{
+  savingCloud=false;
+ }
 }
 
 function queueCloudSave(){
