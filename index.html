@@ -1465,22 +1465,43 @@ function applyCloudData(data){
  applyingCloud=false;
 }
 
+let cloudSavePromise=null;
+
 async function saveCloudNow(){
  if(!cloudUser||applyingCloud)return;
- const payload=snapshotPayload(),serialized=canonicalStringify(payload);
- if(serialized===lastCloudPayload)return;
- savingCloud=true;
- cloudMessage('Salvataggio online in corso…','busy');
- try{
-  await setDoc(cloudDoc(),{...payload,updatedAt:serverTimestamp()});
-  lastCloudPayload=serialized;
-  cloudMessage('Tutti i dati sono sincronizzati.','ok');
- }catch(err){
-  console.error('Firestore save error',err);
-  cloudMessage('Salvataggio online non riuscito: '+(err.message||'controlla connessione e regole Firestore.'),'error');
- }finally{
-  savingCloud=false;
- }
+ // Accorpa le richieste ravvicinate ed evita scritture Firestore sovrapposte.
+ if(cloudSavePromise)return cloudSavePromise;
+ const uidAtStart=cloudUser.uid;
+ cloudSavePromise=(async()=>{
+  try{
+   let wrote=false;
+   while(cloudUser&&cloudUser.uid===uidAtStart&&!applyingCloud){
+    const payload=snapshotPayload();
+    const serialized=canonicalStringify(payload);
+    if(serialized===lastCloudPayload)break;
+    cloudMessage('Salvataggio online in corso…','busy');
+    await setDoc(doc(db,'scuola_facile_users',uidAtStart),{...payload,updatedAt:serverTimestamp()});
+    if(!cloudUser||cloudUser.uid!==uidAtStart)break;
+    lastCloudPayload=serialized;
+    wrote=true;
+    if(canonicalStringify(snapshotPayload())===lastCloudPayload)break;
+   }
+   if(cloudUser&&cloudUser.uid===uidAtStart){
+    cloudMessage(wrote?'Tutti i dati sono sincronizzati.':'Dati già sincronizzati.','ok');
+   }
+  }catch(err){
+   console.error('Firestore save error',err);
+   const code=err&&err.code?' ['+err.code+']':'';
+   cloudMessage('Errore sincronizzazione'+code+': '+(err&&err.message?err.message:'controlla connessione e regole Firestore.'),'error');
+  }finally{
+   cloudSavePromise=null;
+   if(cloudUser&&cloudUser.uid===uidAtStart&&canonicalStringify(snapshotPayload())!==lastCloudPayload){
+    clearTimeout(cloudWriteTimer);
+    cloudWriteTimer=setTimeout(()=>{cloudWriteTimer=null;saveCloudNow()},250);
+   }
+  }
+ })();
+ return cloudSavePromise;
 }
 
 function queueCloudSave(){
@@ -1550,10 +1571,10 @@ async function startCloudSession(user){
     lastCloudPayload=mergedSerialized;
     cloudMessage('Dati aggiornati da un altro dispositivo.','ok');
    }
-  },err=>{console.error(err);cloudMessage('Sincronizzazione interrotta: '+err.message,'error')});
+  },err=>{console.error('Firestore listener error',err);cloudMessage('Sincronizzazione interrotta'+(err&&err.code?' ['+err.code+']':'')+': '+(err&&err.message?err.message:'errore Firestore'),'error')});
  }catch(err){
   console.error(err);
-  cloudMessage('Impossibile caricare i dati: '+(err.message||'verifica Firebase.'),'error');
+  cloudMessage('Impossibile caricare i dati'+(err&&err.code?' ['+err.code+']':'')+': '+(err.message||'verifica Firebase.'),'error');
  }
 }
 
