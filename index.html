@@ -1479,13 +1479,40 @@ async function startCloudSession(user){
   }
   if(cloudUnsubscribe)cloudUnsubscribe();
   cloudUnsubscribe=onSnapshot(ref,s=>{
-   if(!s.exists()||!cloudUser||s.metadata.hasPendingWrites||cloudWriteTimer||savingCloud)return;
+   // Ignora solo le snapshot locali ancora non confermate da Firebase.
+   // Non ignorare gli aggiornamenti remoti mentre è in coda un salvataggio:
+   // altrimenti una modifica arrivata in quel momento può restare invisibile
+   // fino alla successiva ricarica dell'app.
+   if(!s.exists()||!cloudUser||s.metadata.hasPendingWrites)return;
    const d=s.data();
-   const incomingObj=cleanForFirestore({tasks:Array.isArray(d.tasks)?d.tasks:[],deleted:d.deleted||{},settings:d.settings||{}});
-   if(canonicalStringify(incomingObj)!==lastCloudPayload){
-    const merged=mergeState(load(),loadDeleted(),incomingObj.tasks,incomingObj.deleted);
-    const mergedSettings=mergeSettings(loadSettings(),incomingObj.settings);
-    applyCloudData({...merged,settings:mergedSettings});
+   const incomingObj=cleanForFirestore({
+    tasks:Array.isArray(d.tasks)?d.tasks:[],
+    deleted:d.deleted&&typeof d.deleted==='object'?d.deleted:{},
+    settings:d.settings&&typeof d.settings==='object'?d.settings:{}
+   });
+   const incomingSerialized=canonicalStringify(incomingObj);
+   if(incomingSerialized===lastCloudPayload)return;
+
+   // Unisce le modifiche locali e remote usando updatedAt, così una
+   // spunta o una personalizzazione appena fatta non viene sovrascritta.
+   const merged=mergeState(load(),loadDeleted(),incomingObj.tasks,incomingObj.deleted);
+   const mergedSettings=mergeSettings(loadSettings(),incomingObj.settings);
+   const mergedObj=cleanForFirestore({...merged,settings:mergedSettings});
+   const mergedSerialized=canonicalStringify(mergedObj);
+
+   if(mergedSerialized!==canonicalStringify(snapshotPayload())){
+    applyCloudData(mergedObj);
+   }
+
+   if(mergedSerialized!==incomingSerialized){
+    // Se il dispositivo contiene modifiche più recenti, le rimanda al cloud.
+    // Impostiamo prima il riferimento remoto per consentire il salvataggio.
+    lastCloudPayload=incomingSerialized;
+    clearTimeout(cloudWriteTimer);
+    cloudWriteTimer=null;
+    saveCloudNow();
+   }else{
+    lastCloudPayload=mergedSerialized;
     cloudMessage('Dati aggiornati da un altro dispositivo.','ok');
    }
   },err=>{console.error(err);cloudMessage('Sincronizzazione interrotta: '+err.message,'error')});
@@ -1505,7 +1532,11 @@ onAuthStateChanged(auth,user=>{
  }
 });
 
-$('syncNowBtn').onclick=()=>saveCloudNow();
+$('syncNowBtn').onclick=async()=>{
+ clearTimeout(cloudWriteTimer);
+ cloudWriteTimer=null;
+ await saveCloudNow();
+};
 $('loginBtn').onclick=async()=>{
  const email=$('authEmail').value.trim(),password=$('authPassword').value;
  if(!email||!password){await uiAlert('Campi mancanti','Inserisci email e password.');return}
